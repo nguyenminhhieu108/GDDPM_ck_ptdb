@@ -65,9 +65,13 @@ class GDDPMEstimator(PyTorchEstimator):
         pick_incomplete: bool = False,
         lags_seq: Optional[List[int]] = None,
         time_features: Optional[List[TimeFeature]] = None,
+        fix_graph: bool = False,
+        fix_embed: bool = False,
+        lag_noise: float = 0.0,
         **kwargs,
     ) -> None:
         super().__init__(trainer=trainer, **kwargs)
+        self.fix_graph, self.fix_embed, self.lag_noise = fix_graph, fix_embed, lag_noise
 
         self.freq = freq
         self.context_length = (
@@ -215,6 +219,9 @@ class GDDPMEstimator(PyTorchEstimator):
             conditioning_length=self.conditioning_length,
             edge_index=self.edge_index,
             edge_weight=self.edge_weight,
+            fix_graph=self.fix_graph,
+            fix_embed=self.fix_embed,
+            lag_noise=self.lag_noise,
         ).to(device)
 
     def create_predictor(
@@ -248,6 +255,9 @@ class GDDPMEstimator(PyTorchEstimator):
             num_parallel_samples=self.num_parallel_samples,
             edge_index=self.edge_index,
             edge_weight=self.edge_weight,
+            fix_graph=self.fix_graph,
+            fix_embed=self.fix_embed,
+            lag_noise=self.lag_noise,
         ).to(device)
 
         copy_parameters(trained_network, prediction_network)

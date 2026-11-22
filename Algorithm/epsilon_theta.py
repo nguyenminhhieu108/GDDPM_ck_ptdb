@@ -32,8 +32,9 @@ class DiffusionEmbedding(nn.Module):
 
 
 class ResidualBlock(nn.Module):
-    def __init__(self, hidden_size, residual_channels, dilation):
+    def __init__(self, hidden_size, residual_channels, dilation, fix_graph=False):
         super().__init__()
+        self.fix_graph = fix_graph
         self.dilated_conv = nn.Conv1d(
             residual_channels,
             2 * residual_channels,
@@ -59,7 +60,15 @@ class ResidualBlock(nn.Module):
         y = x + diffusion_step
         sh = y.shape
         # print(sh,conditioner.shape)
-        y = self.dilated_conv(y) + self.dilated_conv2(y.reshape(-1,sh[-2]),edge_index, edge_weight).reshape(sh[0],-1,sh[2]) + conditioner
+        if self.fix_graph:
+            # B1: mỗi nút đồ thị là một biến (bỏ 2 vị trí đệm vòng ở mỗi đầu), edge_index đã ghép theo batch
+            n = sh[2] - 4
+            h = y[:, :, 2:2 + n].permute(0, 2, 1).reshape(sh[0] * n, sh[1])
+            g = self.dilated_conv2(h, edge_index, edge_weight).reshape(sh[0], n, -1).permute(0, 2, 1)
+            g = F.pad(g, (2, 2), mode='circular')
+        else:
+            g = self.dilated_conv2(y.reshape(-1,sh[-2]),edge_index, edge_weight).reshape(sh[0],-1,sh[2])
+        y = self.dilated_conv(y) + g + conditioner
 
         gate, filter = torch.chunk(y, 2, dim=1)
         y = torch.sigmoid(gate) * torch.tanh(filter)
@@ -96,8 +105,11 @@ class EpsilonTheta(nn.Module):
         residual_hidden=64,
         edge_index=None,
         edge_weight=None,
+        fix_graph=False,
     ):
         super().__init__()
+        self.fix_graph = fix_graph
+        self.target_dim = target_dim
         self.input_projection = nn.Conv1d(
             1, residual_channels, 1, padding=2, padding_mode="circular"
         )
@@ -113,6 +125,7 @@ class EpsilonTheta(nn.Module):
                     residual_channels=residual_channels,
                     dilation=2 ** (i % dilation_cycle_length),
                     hidden_size=residual_hidden,
+                    fix_graph=fix_graph,
                 )
                 for i in range(residual_layers)
             ]
@@ -136,8 +149,16 @@ class EpsilonTheta(nn.Module):
         diffusion_step = self.diffusion_embedding(time)
         cond_up = self.cond_upsampler(cond)
         skip = []
+        ei = self.edge_index.to(x.device)
+        ew = self.edge_weights
+        if self.fix_graph:
+            # ghép đồ thị riêng cho từng mẫu trong batch
+            b = x.shape[0]
+            offs = torch.arange(b, device=x.device).repeat_interleave(ei.shape[1]) * self.target_dim
+            ei = ei.repeat(1, b) + offs
+            ew = None if ew is None else ew.to(x.device).repeat(b)
         for layer in self.residual_layers:
-            x, skip_connection = layer(x, cond_up, diffusion_step, self.edge_index.to(x.device),edge_weight=self.edge_weights)
+            x, skip_connection = layer(x, cond_up, diffusion_step, ei, edge_weight=ew)
             skip.append(skip_connection)
 
         x = torch.sum(torch.stack(skip), dim=0) / math.sqrt(len(self.residual_layers))

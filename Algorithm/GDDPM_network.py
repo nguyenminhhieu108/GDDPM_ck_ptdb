@@ -39,10 +39,14 @@ class GDDPMTrainingNetwork(nn.Module):
         scaling: bool = True,
         edge_index = None,
         edge_weight: Optional[float] = None,
+        fix_graph: bool = False,
+        fix_embed: bool = False,
+        lag_noise: float = 0.0,
         **kwargs,
     ) -> None:
         super().__init__(**kwargs)
         self.target_dim = target_dim
+        self.lag_noise = lag_noise
         self.prediction_length = prediction_length
         self.context_length = context_length
         self.history_length = history_length
@@ -71,7 +75,8 @@ class GDDPMTrainingNetwork(nn.Module):
             residual_channels=residual_channels,
             dilation_cycle_length=dilation_cycle_length,
             edge_index = edge_index,
-            edge_weight = edge_weight
+            edge_weight = edge_weight,
+            fix_graph = fix_graph,
         )
 
         self.diffusion = GaussianDiffusion(
@@ -89,7 +94,7 @@ class GDDPMTrainingNetwork(nn.Module):
 
         self.proj_dist_args = self.distr_output.get_args_proj(num_cells)
 
-        self.embed_dim = 1
+        self.embed_dim = embedding_dimension if fix_embed else 1
         self.embed = nn.Embedding(
             num_embeddings=self.target_dim, embedding_dim=self.embed_dim
         )
@@ -291,6 +296,15 @@ class GDDPMTrainingNetwork(nn.Module):
             past_target_cdf[:, -self.context_length :, ...],
             past_observed_values[:, -self.context_length :, ...],
         )
+
+        if self.training and self.lag_noise > 0 and future_target_cdf is not None:
+            # B2: cộng nhiễu vào các giá trị trễ lấy từ phần dự báo, giống tình huống lúc dự báo
+            # (khi đó các giá trị này là mẫu do mô hình tự sinh, có sai số)
+            j = torch.arange(subsequences_length, device=lags.device).view(-1, 1)
+            k = torch.tensor(self.lags_seq, device=lags.device).view(1, -1)
+            mask = ((j - k) >= self.context_length).to(lags.dtype)
+            noise = torch.randn_like(lags) * self.lag_noise * scale.unsqueeze(-1)
+            lags = lags + noise * mask.view(1, subsequences_length, 1, -1)
 
         outputs, states, lags_scaled, inputs = self.unroll(
             lags=lags,
