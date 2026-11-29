@@ -8,7 +8,7 @@ p = argparse.ArgumentParser()
 p.add_argument('--version', default='B3', choices=['B0', 'B1', 'B2', 'B3'])
 p.add_argument('--horizon', type=int, default=24)
 p.add_argument('--seed', type=int, default=0)
-p.add_argument('--noise', type=float, default=0.05)   # chỉ dùng cho B2
+p.add_argument('--noise', type=float, default=0.2)   # chỉ dùng cho B2, mức xét chọn ở bảng 5.6 trong báo cáo
 p.add_argument('--context', type=int, default=None)   # độ dài cửa sổ lịch sử (giờ); mặc định: 168 nếu B3 và horizon >= 72, còn lại 24 như bài báo
 p.add_argument('--shift', type=int, default=0)        # lùi cửa sổ đánh giá (giờ); 0 = cửa sổ chuẩn của tác giả
 p.add_argument('--out', default=None)                 # file .npz lưu mẫu dự báo
