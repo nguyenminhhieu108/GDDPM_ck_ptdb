@@ -22,6 +22,8 @@ Mặc định `run_exp.py` chạy B3. Khi tắt các thay đổi (`--version B0`
 - `Algorithm/GDDPM_estimator.py`: truyền các tham số trên vào mạng.
 - `run_exp.py` (mới): chạy một thí nghiệm trên Use case 1 với cấu hình và cách đánh giá của demo tác giả.
 - `driver.py` (mới): chạy nhiều seed song song trên Google Colab và tổng hợp kết quả.
+- `run_xai.py` (mới): phân tích XAI trên B1 và B3, tầm 72 giờ: che đầu vào, thay giá trị trễ tự sinh bằng giá trị thật, đánh giá trên 14 cửa sổ.
+- `chay_xai.py` (mới): chạy `run_xai.py` cho 5 seed song song trên Google Colab và in bảng tổng hợp. Cần `run_xai.py` đặt ở `/content`.
 
 ## Cách chạy
 
